@@ -1,0 +1,19 @@
+name: email_triage_env
+version: "1.0.0"
+description: "A real-world email triage environment where an AI agent learns to categorize, prioritize, and respond to emails."
+tags:
+  - openenv
+  - email
+  - triage
+  - real-world
+  - nlp
+tasks:
+  - name: easy
+    description: "Categorize the email into billing, technical, general, or spam"
+    difficulty: easy
+  - name: medium
+    description: "Categorize and prioritize the email (high/medium/low)"
+    difficulty: medium
+  - name: hard
+    description: "Categorize, prioritize, and draft a response subject line"
+    difficulty: hard
