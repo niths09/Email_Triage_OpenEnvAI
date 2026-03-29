@@ -56,7 +56,7 @@ An AI agent reads emails and must:
 ```bash
 pip install -e .
 cd server
-uvicorn app:app --host 0.0.0.0 --port 8000
+uvicorn app:app --host 0.0.0.0 --port 7860
 ```
 
 ## Run Inference
