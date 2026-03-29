@@ -6,7 +6,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from models import EmailTriageAction, EmailTriageObservation, EmailTriageState, CATEGORIES, PRIORITIES
 
-# Email dataset with correct answers
 EMAILS = [
     {
         "subject": "My invoice is incorrect",
@@ -53,20 +52,17 @@ EMAILS = [
 ]
 
 
-def grade_easy(action: EmailTriageAction, email: dict) -> float:
-    """Task 1: Only category matters."""
+def grade_easy(action, email):
     return 1.0 if action.category == email["correct_category"] else 0.0
 
 
-def grade_medium(action: EmailTriageAction, email: dict) -> float:
-    """Task 2: Category + priority."""
+def grade_medium(action, email):
     category_score = 1.0 if action.category == email["correct_category"] else 0.0
     priority_score = 1.0 if action.priority == email["correct_priority"] else 0.0
     return (category_score * 0.6) + (priority_score * 0.4)
 
 
-def grade_hard(action: EmailTriageAction, email: dict) -> float:
-    """Task 3: Category + priority + response subject."""
+def grade_hard(action, email):
     category_score = 1.0 if action.category == email["correct_category"] else 0.0
     priority_score = 1.0 if action.priority == email["correct_priority"] else 0.0
     keywords = email["good_response_keywords"]
@@ -78,21 +74,21 @@ def grade_hard(action: EmailTriageAction, email: dict) -> float:
 
 class EmailTriageEnvironment:
     def __init__(self):
-        self._state = EmailTriageState()
         self._current_email = None
         self._task_level = "easy"
         self._attempts = 3
+        self._step_count = 0
+        self._episode_id = None
+        self._email_index = 0
 
-    def reset(self) -> EmailTriageObservation:
+    def reset(self):
         self._task_level = "easy"
         self._attempts = 3
-        self._current_email = random.choice(EMAILS)
-        self._state = EmailTriageState(
-            episode_id=str(uuid.uuid4()),
-            step_count=0,
-            task_level=self._task_level,
-            current_email_id=EMAILS.index(self._current_email),
-        )
+        self._step_count = 0
+        self._episode_id = str(uuid.uuid4())
+        self._email_index = random.randint(0, len(EMAILS) - 1)
+        self._current_email = EMAILS[self._email_index]
+        
         return EmailTriageObservation(
             done=False,
             reward=None,
@@ -100,14 +96,13 @@ class EmailTriageEnvironment:
             email_body=self._current_email["body"],
             task_level=self._task_level,
             attempts_remaining=self._attempts,
-            message=f"Task: {self._task_level.upper()} — Categorize this email.",
+            message="Task: EASY - Categorize this email.",
         )
 
-    def step(self, action: EmailTriageAction) -> EmailTriageObservation:
-        self._state.step_count += 1
+    def step(self, action):
+        self._step_count += 1
         self._attempts -= 1
 
-        # Validate inputs
         if action.category not in CATEGORIES:
             return EmailTriageObservation(
                 done=False,
@@ -116,10 +111,9 @@ class EmailTriageEnvironment:
                 email_body=self._current_email["body"],
                 task_level=self._task_level,
                 attempts_remaining=self._attempts,
-                message=f"Invalid category '{action.category}'. Choose from: {CATEGORIES}",
+                message=f"Invalid category. Choose from: {CATEGORIES}",
             )
 
-        # Grade based on task level
         if self._task_level == "easy":
             reward = grade_easy(action, self._current_email)
         elif self._task_level == "medium":
@@ -127,11 +121,11 @@ class EmailTriageEnvironment:
         else:
             reward = grade_hard(action, self._current_email)
 
-        # Level up on correct answer
         if reward >= 0.8:
             if self._task_level == "easy":
                 self._task_level = "medium"
-                self._current_email = random.choice(EMAILS)
+                self._email_index = random.randint(0, len(EMAILS) - 1)
+                self._current_email = EMAILS[self._email_index]
                 self._attempts = 3
                 return EmailTriageObservation(
                     done=False,
@@ -140,11 +134,12 @@ class EmailTriageEnvironment:
                     email_body=self._current_email["body"],
                     task_level=self._task_level,
                     attempts_remaining=self._attempts,
-                    message=f"Correct! Moving to MEDIUM. Now also set the priority.",
+                    message="Correct! Moving to MEDIUM. Now also set the priority.",
                 )
             elif self._task_level == "medium":
                 self._task_level = "hard"
-                self._current_email = random.choice(EMAILS)
+                self._email_index = random.randint(0, len(EMAILS) - 1)
+                self._current_email = EMAILS[self._email_index]
                 self._attempts = 3
                 return EmailTriageObservation(
                     done=False,
@@ -153,7 +148,7 @@ class EmailTriageEnvironment:
                     email_body=self._current_email["body"],
                     task_level=self._task_level,
                     attempts_remaining=self._attempts,
-                    message=f"Great! Moving to HARD. Now categorize, prioritize AND write a response subject.",
+                    message="Great! Moving to HARD. Categorize, prioritize AND write response subject.",
                 )
             else:
                 return EmailTriageObservation(
@@ -163,7 +158,7 @@ class EmailTriageEnvironment:
                     email_body=self._current_email["body"],
                     task_level=self._task_level,
                     attempts_remaining=self._attempts,
-                    message=f"Perfect! You completed all 3 tasks!",
+                    message="Perfect! You completed all 3 tasks!",
                 )
 
         done = self._attempts <= 0
@@ -174,9 +169,14 @@ class EmailTriageEnvironment:
             email_body=self._current_email["body"],
             task_level=self._task_level,
             attempts_remaining=self._attempts,
-            message=f"Score: {reward:.2f} | Correct category: {self._current_email['correct_category']} | {'Game over!' if done else 'Try again!'}",
+            message=f"Score: {reward:.2f} | Correct: {self._current_email['correct_category']} | {'Game over!' if done else 'Try again!'}",
         )
 
     @property
-    def state(self) -> EmailTriageState:
-        return self._state
+    def state(self):
+        return EmailTriageState(
+            episode_id=self._episode_id,
+            step_count=self._step_count,
+            task_level=self._task_level,
+            current_email_id=self._email_index,
+        )
